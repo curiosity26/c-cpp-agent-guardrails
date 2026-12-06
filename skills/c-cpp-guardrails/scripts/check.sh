@@ -171,7 +171,8 @@ elif [ -f "$cmake_src/CMakeLists.txt" ]; then
   # "guards" step only passes if AgentGuardrails.cmake is still included.
   cfg=(cmake -S "$cmake_src" -B "$build_dir" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
        -UAGENT_GUARDRAILS_TARGETS)
-  if [ ! -f "$build_dir/CMakeCache.txt" ] && command -v ninja >/dev/null 2>&1; then
+  # Prefer Ninja for a new build folder, unless the user picked a generator with CMAKE_GENERATOR.
+  if [ ! -f "$build_dir/CMakeCache.txt" ] && [ -z "${CMAKE_GENERATOR:-}" ] && command -v ninja >/dev/null 2>&1; then
     cfg+=(-G Ninja)
   fi
   cfg+=("-DCMAKE_C_FLAGS=$san_flags" "-DCMAKE_CXX_FLAGS=$san_flags")
@@ -230,12 +231,15 @@ else
 fi
 
 # ---- clang-tidy -------------------------------------------------------------
+# The first clang-tidy that is version 19 or newer (older ones can't read the config).
 find_clang_tidy() {
   if [ -n "${GUARDRAILS_CLANG_TIDY:-}" ]; then echo "$GUARDRAILS_CLANG_TIDY"; return; fi
-  local c
-  for c in clang-tidy clang-tidy-23 clang-tidy-22 clang-tidy-21 clang-tidy-20 clang-tidy-19 \
-           /opt/homebrew/opt/llvm/bin/clang-tidy /usr/local/opt/llvm/bin/clang-tidy; do
-    if command -v "$c" >/dev/null 2>&1; then command -v "$c"; return; fi
+  local c path major
+  for c in clang-tidy clang-tidy-25 clang-tidy-24 clang-tidy-23 clang-tidy-22 clang-tidy-21 clang-tidy-20 \
+           clang-tidy-19 /opt/homebrew/opt/llvm/bin/clang-tidy /usr/local/opt/llvm/bin/clang-tidy; do
+    path=$(command -v "$c" 2>/dev/null) || continue
+    major=$("$path" --version 2>/dev/null | sed -n 's/.*LLVM version \([0-9][0-9]*\).*/\1/p' | head -n 1)
+    if [ "${major:-0}" -ge 19 ]; then echo "$path"; return; fi
   done
 }
 
@@ -262,7 +266,7 @@ db=$db_dir/compile_commands.json
 if [ $built = 0 ]; then
   record clang-tidy SKIP "not run: the build did not succeed"
 elif [ -z "$tidy_bin" ]; then
-  record clang-tidy SKIP "clang-tidy not found: lint NOT verified"
+  record clang-tidy SKIP "clang-tidy 19+ not found (set GUARDRAILS_CLANG_TIDY): lint NOT verified"
 elif [ ! -f "$db" ]; then
   record clang-tidy SKIP "no compile_commands.json in $db_dir: lint NOT verified"
 elif [ $in_git = 0 ] && [ $tidy_all = 0 ]; then
