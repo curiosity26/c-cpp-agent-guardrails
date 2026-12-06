@@ -25,6 +25,9 @@ skills/c-cpp-guardrails/      the Agent Skill, vendored into each project as-is
   assets/cmake/AgentGuardrails.cmake
   assets/clang-tidy.yaml
   assets/c-cpp-guardrails.env.example
+tests/run.sh                  end-to-end tests against fixture projects
+tests/validate-skill.py       checks the skill against the Agent Skills spec
+.github/workflows/ci.yml      runs both on every pull request
 ```
 
 `skills/c-cpp-guardrails/references/core-rules.md` is the single source for the always-on rules. `install.sh` copies it into `AGENTS.md`.
@@ -96,7 +99,7 @@ Skill discovery paths still differ between agents and versions. Check each vendo
 
 The steps:
 
-1. **Configure and build** in `build/guardrails/<sanitizers>/`, Debug, with sanitizer flags on every target and `-fno-sanitize-recover=all` so UB fails instead of warning. A `guards` line reports whether `agent_guardrails()` is in use, which means warnings are errors.
+1. **Configure and build** in `build/guardrails/<sanitizers>/`, Debug (with Ninja if it's installed, unless `CMAKE_GENERATOR` says otherwise), with sanitizer flags on every target and `-fno-sanitize-recover=all` so UB fails instead of warning. A `guards` line reports whether `agent_guardrails()` is in use, which means warnings are errors.
 2. **Test** with CTest, or `GUARDRAILS_TEST_CMD`. Sanitizer options make hardened standard-library traps print a stack trace.
 3. **Run clang-tidy** on changed translation units (plus the ones that include changed headers). Only findings **on changed lines** count. Pre-existing ones are counted but don't fail, so agents aren't pushed into rewriting unrelated code.
 4. **Print a summary**: PASS, FAIL, SKIP, or WARN for each step, the first compiler error or last test output for each failure, and an exit status of 0, 1, or 2.
@@ -105,7 +108,7 @@ SKIP and WARN mean "not verified". The rules tell agents to report them to the u
 
 Non-CMake builds (Meson, Make, Bazel, scripts): set `GUARDRAILS_CONFIGURE_CMD`, `GUARDRAILS_BUILD_CMD`, and `GUARDRAILS_TEST_CMD` in `.agents/c-cpp-guardrails.env`. The template has a Meson example. clang-tidy needs a `compile_commands.json`.
 
-Requirements: bash, git, a Clang or GCC toolchain with sanitizers, CMake 3.19+ for CMake projects, and clang-tidy 19+ (found automatically, including Homebrew's `llvm`). Python 3 is optional; it's used to read `compile_commands.json` robustly.
+Requirements: bash, git, a Clang or GCC toolchain with sanitizers, CMake 3.19+ for CMake projects, and clang-tidy 19+ (the first one found among `clang-tidy`, `clang-tidy-NN`, and Homebrew's `llvm`; older versions are skipped, or set `GUARDRAILS_CLANG_TIDY`). Python 3 is optional; it's used to read `compile_commands.json` robustly.
 
 ## Claude Code Stop hook
 
@@ -113,19 +116,37 @@ With `--claude-hook`, Claude runs `check.sh --if-changed` before it finishes a t
 
 ## Status
 
-Tested on macOS (Apple clang 21, Homebrew clang-tidy 23, CMake 4.5) with a CMake project (C and C++ targets) and with a non-CMake project, in paths containing spaces:
+CI runs the end-to-end tests on every pull request on Linux (GCC with Make, and Clang 20 with Ninja) and on macOS (Apple Clang), with clang-tidy 20 or newer. Each run installs the package into fixture projects in a path containing spaces, then checks that:
 
-- The sanitizers caught signed overflow, a use-after-free through a reference into a vector, and a data race.
-- libc++ hardening caught an out-of-bounds `operator[]`, with a stack trace under ASan.
-- clang-tidy flagged a new `reinterpret_cast` while ignoring pre-existing findings, both against HEAD and with `--base`.
-- The CMake module applied the right warnings per language (`-Wold-style-cast` for C++, `-Wstrict-prototypes` for C), plus `-Werror`, hardening (not in Release), and sanitizers. `AGENT_GUARDRAILS_WERROR=OFF` and `AGENT_GUARDRAILS_SANITIZE` work, and INTERFACE targets are skipped with a warning.
-- The `guards` step warns when the module isn't included, or when no target calls `agent_guardrails()`.
-- Projects without tests get WARN, which fails under `GUARDRAILS_STRICT=1`.
-- Build failures show the first compiler error.
-- `--if-changed` and the Stop hook behave as described.
-- Installer re-runs are idempotent and merge with existing `AGENTS.md`, `CLAUDE.md`, and `settings.json`.
+- correct code passes every step;
+- ASan, UBSan, and TSan catch a use-after-free through a reference into a vector, signed overflow, and a data race;
+- standard-library hardening catches an out-of-bounds `operator[]` with no sanitizer;
+- `-Werror` stops a C-style cast in C++ and a narrowing conversion in C, and the summary shows the first error;
+- clang-tidy fails a new `reinterpret_cast`, lets it pass once it is pre-existing, and fails it again with `--base`;
+- the `guards` step warns when the CMake module is missing or unused, and missing tests give WARN; both fail under `GUARDRAILS_STRICT=1`;
+- `--if-changed` and the Stop hook skip, block, and pass as described;
+- custom (non-CMake) build commands work;
+- `install.sh` keeps existing `AGENTS.md`, `CLAUDE.md`, and `settings.json` content, re-running it changes nothing, and replacing a locally edited skill needs `--force`.
 
-**Not yet tested**: GCC/libstdc++ on Linux, MSVC, and the Ninja generator.
+Tested by hand on macOS only: `AGENT_GUARDRAILS_WERROR=OFF`, `AGENT_GUARDRAILS_SANITIZE`, no hardening in Release builds, and skipping INTERFACE targets. **Not tested**: MSVC and Windows.
+
+## Development
+
+`main` is protected: every change goes through a pull request, and the `CI passed` check must succeed before it can merge. Before opening one, run:
+
+```bash
+tests/run.sh
+```
+
+```bash
+python3 tests/validate-skill.py
+```
+
+```bash
+shellcheck --severity=warning install.sh skills/c-cpp-guardrails/scripts/*.sh tests/*.sh
+```
+
+`tests/run.sh -l` lists the tests, and `tests/run.sh NAME...` runs only those. The tests need git, CMake 3.19+, a C/C++ compiler with sanitizers, clang-tidy 19+, jq, and python3. When a change affects behavior, bump `VERSION` and `metadata.version` in `SKILL.md` together; the validator checks that they match.
 
 ## License
 

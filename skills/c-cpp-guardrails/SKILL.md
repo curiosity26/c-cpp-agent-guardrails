@@ -3,7 +3,7 @@ name: c-cpp-guardrails
 description: Rules, references, and a verification script for writing, fixing, or reviewing C and C++ code safely. Covers responding to compiler, linker, sanitizer, and clang-tidy errors without suppressing them; memory ownership and lifetimes; casts and integer conversions; and undefined-behavior traps. Use whenever you edit .c, .h, .cc, .cpp, .hpp, or similar files, when a C/C++ build, test, or sanitizer run fails, or when reviewing C/C++ changes.
 compatibility: scripts/check.sh needs bash and git. Full checks need CMake 3.19+ (or custom build commands), a Clang or GCC toolchain with sanitizers, and clang-tidy 19+.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # C/C++ guardrails

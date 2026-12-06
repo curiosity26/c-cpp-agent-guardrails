@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ShellCheck
+        run: |
+          shellcheck --version
+          shellcheck --severity=warning install.sh skills/c-cpp-guardrails/scripts/*.sh tests/*.sh
+
+      - name: Validate the skill
+        run: python3 tests/validate-skill.py
+
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux, GCC, Make
+            os: ubuntu-24.04
+            cc: gcc
+            cxx: g++
+            generator: Unix Makefiles
+            packages: clang-tidy-20
+          - name: Linux, Clang 20, Ninja
+            os: ubuntu-24.04
+            cc: clang-20
+            cxx: clang++-20
+            packages: clang-20 libclang-rt-20-dev clang-tidy-20 ninja-build
+          - name: macOS, Apple Clang
+            os: macos-latest
+            cc: clang
+            cxx: clang++
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          sudo apt-get update -q
+          # shellcheck disable=SC2086
+          sudo apt-get install -y -q --no-install-recommends $PACKAGES
+          # The sanitizers can't map their shadow memory with the kernel's default ASLR entropy.
+          sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: brew install llvm # for clang-tidy
+
+      - name: Choose the CMake generator
+        if: matrix.generator != ''
+        env:
+          GENERATOR: ${{ matrix.generator }}
+        run: echo "CMAKE_GENERATOR=$GENERATOR" >> "$GITHUB_ENV"
+
+      - name: Run the tests
+        run: tests/run.sh
+
+  # The one check that branch protection requires, so the matrix can change
+  # without editing the protection rules.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
