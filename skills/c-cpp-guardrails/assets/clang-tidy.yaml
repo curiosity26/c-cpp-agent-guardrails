@@ -1,0 +1,69 @@
+# c-cpp-guardrails clang-tidy configuration.
+# install.sh copies this to .clang-tidy only when the project doesn't have one.
+#
+# WarningsAsErrors lists the checks that catch real bugs agents tend to introduce:
+# lifetimes, ownership, casts, and narrowing. Everything else is a warning to review.
+# Needs clang-tidy 19 or newer (for ExcludeHeaderFilterRegex).
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  cert-err33-c,
+  cert-err34-c,
+  cert-flp30-c,
+  clang-analyzer-*,
+  cppcoreguidelines-*,
+  -cppcoreguidelines-avoid-c-arrays,
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-macro-usage,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-type-union-access,
+  -cppcoreguidelines-pro-type-vararg,
+  misc-misplaced-const,
+  misc-new-delete-overloads,
+  misc-non-copyable-objects,
+  misc-throw-by-value-catch-by-reference,
+  misc-unconventional-assign-operator,
+  misc-uniqueptr-reset-release,
+  modernize-make-shared,
+  modernize-make-unique,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-*,
+  -performance-enum-size
+
+WarningsAsErrors: >
+  bugprone-dangling-handle,
+  bugprone-narrowing-conversions,
+  bugprone-return-const-ref-from-parameter,
+  bugprone-signed-char-misuse,
+  bugprone-sizeof-expression,
+  bugprone-unchecked-optional-access,
+  bugprone-undefined-memory-manipulation,
+  bugprone-use-after-move,
+  cert-err33-c,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-unix.*,
+  cppcoreguidelines-narrowing-conversions,
+  cppcoreguidelines-no-malloc,
+  cppcoreguidelines-owning-memory,
+  cppcoreguidelines-pro-type-const-cast,
+  cppcoreguidelines-pro-type-cstyle-cast,
+  cppcoreguidelines-pro-type-reinterpret-cast,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  misc-throw-by-value-catch-by-reference
+
+HeaderFilterRegex: '.*'
+ExcludeHeaderFilterRegex: '(^|/)(build|_deps|third_party|third-party|external|vendor)/'
+SystemHeaders: false
+
+CheckOptions:
+  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
