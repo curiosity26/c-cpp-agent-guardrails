@@ -471,12 +471,21 @@ EOF
   expect_output 'signed integer overflow'
 }
 
+# Checks that the config names only real checks. It may disable checks that are newer
+# than clang-tidy 19 (older versions ignore those names), so those warnings are allowed.
+tidy_newer_checks="cppcoreguidelines-pro-bounds-avoid-unchecked-container-access"  # clang-tidy 21
+
 test_tidy_config() {
   last="clang-tidy --verify-config"
   out=$("$tidy" --config-file="$repo/skills/c-cpp-guardrails/assets/clang-tidy.yaml" --verify-config 2>&1)
   status=$?
-  expect_status 0 || return 1
-  expect_output 'No config errors'
+  local rest=$out c
+  for c in $tidy_newer_checks; do
+    rest=$(printf '%s\n' "$rest" | grep -vF "unknown check '$c'")
+  done
+  rest=$(printf '%s\n' "$rest" | grep -v -e '^No config errors detected' -e '^[[:space:]]*$')
+  [ -z "$rest" ] || fail "clang-tidy --verify-config reported problems" || return 1
+  [ "$status" = 0 ] || expect_output "unknown check"
 }
 
 # ---- runner -------------------------------------------------------------------------

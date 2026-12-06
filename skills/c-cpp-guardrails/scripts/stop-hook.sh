@@ -15,7 +15,10 @@ if printf '%s' "$input" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*t
 fi
 
 here=$(cd "$(dirname "$0")" && pwd)
-[ -n "${CLAUDE_PROJECT_DIR:-}" ] && cd "$CLAUDE_PROJECT_DIR"
+if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && ! cd "$CLAUDE_PROJECT_DIR"; then
+  echo "The c-cpp-guardrails check could not run: can't cd to CLAUDE_PROJECT_DIR ($CLAUDE_PROJECT_DIR). Tell the user; don't claim the change is verified." >&2
+  exit 2
+fi
 
 output=$("$here/check.sh" --if-changed 2>&1)
 status=$?
